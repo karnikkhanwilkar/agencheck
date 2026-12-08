@@ -5,7 +5,7 @@ from .runtime import AgentContext, agent, handle_request, main, run_stdio, serve
 from . import dataset
 from .engine import evaluate, Metric
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = [
     "PROTOCOL_VERSION", "AgentInfo", "AgentRequest", "AgentResult", "AgentContext", "Tracer",
     "agent", "handle_request", "main", "run_stdio", "serve_http", "error_result", "validate_result", "dataset", "evaluate", "Metric",

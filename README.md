@@ -63,7 +63,7 @@ Use it from your coding agent (Claude Code, Cursor, …) via MCP:
 In CI:
 
 ```yaml
-- uses: karnikkhanwilkar/agencheck@v0.2.0
+- uses: karnikkhanwilkar/agencheck@v0.2.1
   with: { agent: support, dataset: refunds }
 ```
 
@@ -384,6 +384,15 @@ Published: [`agencheck` on npm](https://www.npmjs.com/package/agencheck) and [on
 
 Not done yet: real-package verification for CrewAI, AutoGen, the OpenAI Agents SDK and the Claude Agent SDK
 (those adapters are contract-tested against the documented result shapes; LangGraph is verified against the real library).
+
+## Roadmap
+
+- Real-library verification for the CrewAI, AutoGen and OpenAI Agents SDK adapters, using scripted fake
+  models in CI (LangGraph is already verified this way). The Claude Agent SDK needs live, billed API calls,
+  so it stays contract-tested unless a sponsored CI key is added.
+- More adapters: PydanticAI, LlamaIndex, Google ADK, Semantic Kernel, Haystack.
+- Shared storage backends (S3, Postgres) so teams can point several machines at one run history.
+- A hosted, multi-user dashboard with access control (a separate product; the OSS toolkit stays local-first).
 
 ## Contributing
 

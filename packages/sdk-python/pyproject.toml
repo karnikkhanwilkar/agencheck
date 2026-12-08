@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agencheck"
-version = "0.2.0"
+version = "0.2.1"
 description = "Agencheck for Python: universal AI agent evaluation — SDK, native engine and CLI."
 readme = "README.md"
 requires-python = ">=3.9"

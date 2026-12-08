@@ -24,7 +24,7 @@ from ..runtime import handle_request
 from .metrics import BUILTIN, EvaluationContext, Metric, auto_metric_names, mock_judge, stable_stringify
 from .normalize import normalize_trace, sanitize
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 Adapter = Callable[[Dict[str, Any], float], Dict[str, Any]]
 
 
