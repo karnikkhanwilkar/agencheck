@@ -60,7 +60,21 @@ jobs:
         run: |
           python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.whl
           /tmp/v/bin/python -c "import agencheck, agencheck.integrations; print(agencheck.__version__)"
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      # Attestation signing depends on Sigstore's public log (Rekor), which occasionally returns
+      # transient 5xx errors. Retry once after a pause; skip-existing makes the retry safe if
+      # some files were already uploaded on the first attempt.
+      - name: Publish to PyPI
+        id: publish
+        continue-on-error: true
+        uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Wait before retry
+        if: steps.publish.outcome == 'failure'
+        run: sleep 60
+      - name: Publish to PyPI (retry)
+        if: steps.publish.outcome == 'failure'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
 
   github-release:
     needs: [npm, pypi]
