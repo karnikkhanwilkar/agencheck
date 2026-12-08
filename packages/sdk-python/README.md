@@ -22,3 +22,14 @@ if __name__ == "__main__":
 - `agencheck-py run ...`: forwards to the Node.js evaluation engine
 
 Tests: `python -m unittest discover -s tests`
+
+## Native engine and CLI (v0.2)
+
+```python
+from agencheck import evaluate
+report = evaluate(support, "evals/refunds.jsonl", concurrency=4)
+```
+
+`agencheck-py run --agent support --dataset refunds` (or `python -m agencheck ...`) reads `agencheck.config.json`
+and writes the same run files as the Node CLI. Framework adapters live in `agencheck.integrations`
+(LangGraph, CrewAI, AutoGen, OpenAI Agents SDK, Claude Agent SDK, chat transcripts). See `docs/python.md`.

@@ -82,6 +82,7 @@ class TransportTests(unittest.TestCase):
             self.assertEqual(r["status"], "success")
         finally:
             server.shutdown()
+            server.server_close()
 
 
 class DatasetTests(unittest.TestCase):

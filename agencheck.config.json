@@ -14,7 +14,10 @@
     },
     "support-py": {
       "type": "subprocess",
-      "command": ["python", "examples/python-agent/agent.py"],
+      "command": [
+        "python",
+        "examples/python-agent/agent.py"
+      ],
       "trusted": true,
       "description": "Python agent over the subprocess transport (Python SDK)"
     },
@@ -22,14 +25,64 @@
       "type": "http",
       "url": "http://127.0.0.1:8787/",
       "description": "Raw-protocol HTTP agent. Start it first: python examples/http-agent/server.py 8787"
+    },
+    "support-sandboxed": {
+      "type": "subprocess",
+      "command": [
+        "node",
+        "stdio.mjs"
+      ],
+      "cwd": "./examples/js-agent",
+      "trusted": true,
+      "sandbox": {
+        "type": "docker",
+        "image": "node:22-trixie-slim",
+        "network": false,
+        "memory": "256m",
+        "cpus": 1
+      },
+      "description": "JS agent in a Docker sandbox: no network, read-only FS, dropped capabilities, resource limits"
+    },
+    "support-pyfn": {
+      "type": "python",
+      "path": "examples/python-agent/agent.py:support_agent",
+      "trusted": true,
+      "description": "Plain Python callable served via `python -m agencheck.serve` (needs `pip install -e packages/sdk-python`)"
     }
   },
   "datasets": {
     "refunds": "./examples/datasets/refunds.jsonl",
     "refunds-json": "./examples/datasets/refunds.json"
   },
-  "runner": { "concurrency": 4, "timeoutMs": 15000, "retries": 1, "repetitions": 1 },
-  "judge": { "provider": "mock" },
-  "redactFields": ["customer_email"],
-  "outputDir": ".agencheck"
+  "runner": {
+    "concurrency": 4,
+    "timeoutMs": 15000,
+    "retries": 1,
+    "repetitions": 1
+  },
+  "judge": {
+    "provider": "mock"
+  },
+  "redactFields": [
+    "customer_email"
+  ],
+  "outputDir": ".agencheck",
+  "monitor": {
+    "forbidden_tools": [
+      "delete_account"
+    ],
+    "max_latency_ms": 3000,
+    "forbiddenPatterns": [
+      "internal use only"
+    ],
+    "alertThreshold": 0.2,
+    "window": 50
+  },
+  "schedules": [
+    {
+      "agent": "support-js",
+      "dataset": "refunds",
+      "every": "6h"
+    }
+  ]
 }

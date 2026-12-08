@@ -22,8 +22,18 @@ jobs:
         with:
           python-version: "3.11"
       - run: npm ci
+      - name: Pre-pull sandbox image (Linux)
+        if: runner.os == 'Linux'
+        run: docker pull node:22-trixie-slim
+      - run: pip install -e packages/sdk-python
+      - name: Install LangGraph for the real integration test
+        run: pip install langgraph
       - run: npm test
       - run: npm run test:python
+      - name: Overhead benchmark (target < 100 ms per case)
+        run: node benchmarks/overhead.mjs 2000 8
+      - name: Python engine on the example agents
+        run: python -m agencheck run --agent support-py --dataset refunds
       - name: Example evaluation (dogfooding)
         run: node packages/agencheck/dist/cli/index.js run --agent support-js --dataset refunds --format markdown --out agencheck-report.md
       - name: Publish report to job summary

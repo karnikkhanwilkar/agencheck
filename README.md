@@ -32,6 +32,12 @@ Agencheck catches that it **skipped the eligibility check** and refunded an orde
 - **Agent-native.** An MCP server lets coding agents run evaluations, inspect failures and
   compare runs on their own.
 - **CI-ready.** Exit codes, regression detection, Markdown job summaries and a GitHub Action.
+- **Two native engines.** TypeScript and Python engines share one report format, and a parity
+  test asserts they produce identical results.
+- **Framework adapters.** LangGraph (verified against the real library), CrewAI, AutoGen, OpenAI Agents SDK,
+  Claude Agent SDK, and any OpenAI- or Anthropic-format chat transcript.
+- **Operations.** Docker sandbox, local dashboard, scheduled evaluations with webhooks, and production
+  monitoring of live traffic.
 
 ## Quick start (from this repository)
 
@@ -53,11 +59,16 @@ agencheck run --agent support-http --dataset refunds
 agencheck run --agent support-js-v2 --dataset refunds       # buggy v2
 agencheck compare --fail-on-regression                      # ❌ REGRESSION DETECTED, exit 1
 agencheck report --format html                              # .agencheck/reports/<run>.html
+agencheck dashboard                                         # http://127.0.0.1:4321
+
+agencheck run --agent support-sandboxed --dataset refunds   # same agent inside Docker, no network
+pip install -e packages/sdk-python
+python -m agencheck run --agent support-py --dataset refunds   # native Python engine
 ```
 
 In your own project, `agencheck init` scaffolds a config, an example agent and a dataset.
 
-> The packages are not published to npm or PyPI yet, so `npx agencheck` and the GitHub Action
+> The packages are not published to npm or PyPI yet, so `npx agencheck`, `pip install agencheck` and the GitHub Action
 > only work after a release. Until then, run Agencheck from a clone as shown above.
 
 ## How it works
@@ -130,6 +141,19 @@ if __name__ == "__main__":
 { "agents": { "support-py": { "type": "subprocess", "command": ["python", "agent.py"], "trusted": true } } }
 ```
 
+### Frameworks (LangGraph, CrewAI, AutoGen, OpenAI Agents SDK, Claude Agent SDK)
+
+```python
+from agencheck.integrations import wrap_langgraph
+agent = wrap_langgraph(graph)          # your compiled StateGraph, unchanged
+```
+
+```json
+{ "agents": { "support-lg": { "type": "python", "path": "my_agent.py:agent", "trusted": true } } }
+```
+
+See [docs/integrations.md](docs/integrations.md) for all adapters and their verification status.
+
 ### Any other language (HTTP)
 
 Accept `POST` with `{"input": ..., "context": {...}, "sessionId": "..."}` and respond with:
@@ -140,8 +164,9 @@ Accept `POST` with `{"input": ..., "context": {...}, "sessionId": "..."}` and re
   "usage": { "inputTokens": 120, "outputTokens": 40 } }
 ```
 
-`trace` may use canonical `events`, the simplified `toolCalls`, or exported OpenTelemetry
-GenAI `otelSpans`. See [`examples/http-agent/server.py`](examples/http-agent/server.py), which
+`trace` may use canonical `events`, the simplified `toolCalls`, exported OpenTelemetry GenAI
+`otelSpans`, or a chat transcript in `messages` (OpenAI `tool_calls` or Anthropic `tool_use` /
+`tool_result` blocks). See [`examples/http-agent/server.py`](examples/http-agent/server.py), which
 uses only the standard library, and the [protocol spec](packages/protocol/README.md).
 
 ### Compatibility levels
@@ -240,7 +265,12 @@ deterministic conditions.
 | `agencheck compare [base] [candidate]` | deltas + regressions (`--tolerance`, `--fail-on-regression`) |
 | `agencheck report [run] --format html` | JSON / Markdown / HTML |
 | `agencheck inspect <run> [case]` | failed cases with traces |
+| `agencheck dashboard` | local web UI: history, trends, comparisons, monitoring |
+| `agencheck monitor` | production monitoring: `POST /ingest` live results, policy checks, alert webhooks |
+| `agencheck watch` / `schedule` | re-run on an interval; alert on regressions |
 | `agencheck mcp` | MCP server on stdio |
+
+Python has the same core commands: `agencheck-py run | validate | list | report | compare | metrics`.
 
 **Exit codes:** `0` ok · `1` failed/errored cases or regression · `2` usage/config error ·
 `3` untrusted run (dataset modified, run aborted) · `130` cancelled.
@@ -268,10 +298,19 @@ human marked `"trusted": true` can run, and `generate_dataset` writes proposals 
 or use the composite action in this repo (`uses: karnikkhanwilkar/agencheck@main` with `agent` and
 `dataset` inputs). It writes the Markdown report to the job summary.
 
+## Dashboard, schedules and monitoring
+
+See [docs/monitoring.md](docs/monitoring.md). In short: `agencheck dashboard` shows every stored run
+with pass-rate trends and comparisons; `agencheck watch --every 1h --webhook URL` re-evaluates on a
+schedule; `agencheck monitor` accepts live production results and checks them against a policy
+(forbidden tools, leaks, latency/token/cost budgets), alerting when the violation rate crosses a threshold.
+
 ## Security model
 
-- Local agents (`module`, `subprocess`) **never run without explicit authorization**: either
+- Local agents (`module`, `subprocess`, `python`) **never run without explicit authorization**: either
   `"trusted": true` in the config or `--allow-exec`.
+- **Docker sandbox** for subprocess agents: no network, read-only filesystem, all capabilities
+  dropped, memory/CPU/PID limits (`"sandbox": {"type": "docker", "image": "..."}`).
 - Subprocesses get a **scrubbed environment**: a safe allowlist (PATH, TEMP, …) plus the `env`
   and `passEnv` you name. API keys in your shell are not passed through.
 - Timeouts kill the process. Stdout is size-limited.
@@ -280,8 +319,9 @@ or use the composite action in this repo (`uses: karnikkhanwilkar/agencheck@main
 - The agent never receives expected results. Dataset tampering during a run is detected.
 - Example tools are mocks. Use mocked or controlled tools for anything with real side effects.
 
-**Not yet provided:** OS-level sandboxing and network isolation (containers, seccomp, firewalls).
-On untrusted code, run Agencheck inside a container or VM for now.
+Full mapping to the PRD's security requirements is in [docs/security.md](docs/security.md).
+**Limitation:** in-process agents (JS `module`, Python callables) can't be killed on timeout, so use
+`subprocess` with the Docker sandbox for untrusted code. Container start-up counts toward latency.
 
 ## Repository layout
 
@@ -289,28 +329,40 @@ On untrusted code, run Agencheck inside a container or VM for now.
 packages/protocol      JSON Schemas (language-neutral source of truth)
 packages/agencheck     TypeScript core: protocol, adapters, runner, metrics, judges, traces,
                        reports, storage, CLI, MCP server
-packages/sdk-python    Python SDK: protocol types, Tracer, stdio/HTTP runtime, datasets
-examples/              JS, Python and raw-HTTP agents + datasets
+packages/sdk-python    Python: SDK (Tracer, stdio/HTTP runtime, datasets), native engine + CLI,
+                       framework integrations (langgraph, crewai, autogen, openai_agents, claude_agent_sdk)
+examples/              JS, Python and raw-HTTP agents + datasets (+ sandboxed and callable variants)
+benchmarks/            orchestration-overhead benchmark (PRD §9)
+docs/                  integrations, security, monitoring, Python
 ```
 
-## Status and roadmap
+## Status
 
-This is the **v0.1 MVP**. It meets every MVP acceptance criterion in the PRD: JS, Python and HTTP
-agents, JSON/JSONL datasets, 13+ deterministic metrics, traces with honest fallbacks, failure
-representation, JSON reports, an end-to-end example without paid APIs, and a test suite on
-Windows, Linux and macOS. It also includes these P1 items: LLM judges, MCP server, HTML/Markdown
-reports, run comparison, regression detection, OpenTelemetry span import and a GitHub Action.
+**v0.2.0.** All P0 and P1 features in the PRD are implemented, plus local-first versions of the P2
+features:
 
-Next: official framework adapters (LangGraph, CrewAI, AutoGen, OpenAI Agents SDK, Claude Agent
-SDK, …) with a compatibility suite, a native Python engine/CLI, OS-level sandboxing, npm/PyPI
-releases, and a hosted dashboard.
+| PRD feature | Status |
+|---|---|
+| Universal protocol, TS SDK, Python SDK, custom/HTTP/subprocess adapters, JSON/JSONL datasets, runner, deterministic metrics, trace normalization, JSON reports, CLI (P0) | ✅ |
+| LLM-as-a-judge, MCP server, HTML reports, framework adapters, experiment comparison, regression detection, OpenTelemetry import, GitHub Actions (P1) | ✅ |
+| Automatic agent discovery, scheduled evaluations, production monitoring (P2) | ✅ local |
+| Hosted dashboard, team collaboration (P2) | Local dashboard only. Hosted, multi-user features need a server product and are out of scope for the OSS toolkit. |
+
+Measured: about **0.15 ms** of orchestration overhead per case (target < 100 ms, `benchmarks/overhead.mjs`).
+Tests: 60 TypeScript + 26 Python, including cross-language parity, a real LangGraph graph, and a real
+Docker sandbox run.
+
+Not done: npm/PyPI releases, and real-package verification for CrewAI, AutoGen, the OpenAI Agents SDK and the
+Claude Agent SDK (those adapters are contract-tested against the documented result shapes).
 
 ## Development
 
 ```bash
 npm install
-npm test               # build + 49 TypeScript tests (vitest)
-npm run test:python    # Python SDK tests (unittest, no dependencies)
+npm test               # build + TypeScript tests (vitest)
+pip install -e packages/sdk-python
+npm run test:python    # Python tests (unittest); real LangGraph test runs if langgraph is installed
+node benchmarks/overhead.mjs
 ```
 
 ## License

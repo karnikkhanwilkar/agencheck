@@ -6,10 +6,44 @@ import { ExecutionNotAuthorizedError, httpAdapter, moduleAdapter, subprocessAdap
 import type { MetricSpec } from "./metrics/types.js";
 import type { JudgeConfig } from "./judges/types.js";
 
+export interface DockerSandbox {
+  type: "docker";
+  image: string;
+  /** Allow network access (default false: --network none). */
+  network?: boolean;
+  memory?: string;
+  cpus?: string | number;
+  pidsLimit?: number;
+  /** Host directory mounted at /agent (default: the agent's cwd). */
+  mount?: string;
+  /** Mount read-only and use a read-only root filesystem (default true). */
+  readOnly?: boolean;
+  env?: Record<string, string>;
+}
+
 export type AgentConfig =
   | { type: "http"; url: string; headers?: Record<string, string>; description?: string }
-  | { type: "subprocess"; command: string[]; cwd?: string; env?: Record<string, string>; passEnv?: string[]; trusted?: boolean; description?: string }
-  | { type: "module"; path: string; export?: string; trusted?: boolean; description?: string };
+  | { type: "subprocess"; command: string[]; cwd?: string; env?: Record<string, string>; passEnv?: string[]; trusted?: boolean; sandbox?: DockerSandbox; description?: string }
+  | { type: "module"; path: string; export?: string; trusted?: boolean; description?: string }
+  | { type: "python"; path: string; python?: string; env?: Record<string, string>; passEnv?: string[]; trusted?: boolean; description?: string };
+
+/** Wraps a command in `docker run` with no network, read-only filesystem, dropped capabilities and resource limits. */
+export function dockerCommand(command: string[], sb: DockerSandbox, root: string, cwd?: string): string[] {
+  if (!sb.image) throw new Error('sandbox.image is required for {"type": "docker"}');
+  const mount = path.resolve(root, sb.mount ?? cwd ?? ".");
+  const ro = sb.readOnly !== false;
+  return [
+    "docker", "run", "--rm", "-i", "--init",
+    "--network", sb.network ? "bridge" : "none",
+    "--memory", String(sb.memory ?? "512m"), "--cpus", String(sb.cpus ?? "1"), "--pids-limit", String(sb.pidsLimit ?? 256),
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+    "-v", `${mount}:/agent${ro ? ":ro" : ""}`, "-w", "/agent",
+    "-e", "AGENCHECK=1", "-e", "PYTHONUNBUFFERED=1", "-e", "PYTHONIOENCODING=utf-8",
+    ...(ro ? ["--read-only", "--tmpfs", "/tmp:rw,size=64m"] : []),
+    ...Object.entries(sb.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
+    sb.image, ...command,
+  ];
+}
 
 export interface RunnerConfig {
   concurrency?: number;
@@ -28,6 +62,10 @@ export interface AgencheckConfig {
   judge?: JudgeConfig;
   redactFields?: string[];
   outputDir?: string;
+  /** Production-monitoring policy for `agencheck monitor` (see core/monitor). */
+  monitor?: import("./monitor/monitor.js").MonitorPolicy;
+  /** Scheduled evaluations for `agencheck schedule`. */
+  schedules?: import("./schedule/schedule.js").Schedule[];
 }
 
 export const CONFIG_FILE = "agencheck.config.json";
@@ -62,8 +100,9 @@ export function validateConfig(c: AgencheckConfig): string[] {
   for (const [id, a] of Object.entries(c.agents ?? {})) {
     if (a.type === "http") { if (typeof a.url !== "string") issues.push(`agents.${id}.url is required`); }
     else if (a.type === "subprocess") { if (!Array.isArray(a.command) || !a.command.length) issues.push(`agents.${id}.command must be a non-empty array`); }
-    else if (a.type === "module") { if (typeof a.path !== "string") issues.push(`agents.${id}.path is required`); }
-    else issues.push(`agents.${id}.type must be "http", "subprocess" or "module"`);
+    else if (a.type === "module" || a.type === "python") { if (typeof a.path !== "string") issues.push(`agents.${id}.path is required`); }
+    else issues.push(`agents.${id}.type must be "http", "subprocess", "module" or "python"`);
+    if (a.type === "subprocess" && a.sandbox && (a.sandbox.type !== "docker" || !a.sandbox.image)) issues.push(`agents.${id}.sandbox must be {"type": "docker", "image": "..."}`);
   }
   const r = c.runner ?? {};
   for (const k of ["concurrency", "timeoutMs", "retries", "repetitions"] as const)
@@ -73,16 +112,22 @@ export function validateConfig(c: AgencheckConfig): string[] {
 
 /** Whether running this agent executes local code (and therefore needs authorization). */
 export function executesLocalCode(a: AgentConfig): boolean {
-  return a.type === "subprocess" || a.type === "module";
+  return a.type === "subprocess" || a.type === "module" || a.type === "python";
 }
 
 export async function createAdapter(id: string, a: AgentConfig, root: string, opts: { allowExec?: boolean } = {}): Promise<AgentAdapter> {
   if (executesLocalCode(a) && !(a as { trusted?: boolean }).trusted && !opts.allowExec) throw new ExecutionNotAuthorizedError(id);
   let adapter: AgentAdapter;
   if (a.type === "http") adapter = httpAdapter({ url: a.url, headers: a.headers });
+  else if (a.type === "subprocess" && a.sandbox)
+    adapter = subprocessAdapter({ command: dockerCommand(a.command, a.sandbox, root, a.cwd), cwd: root });
   else if (a.type === "subprocess")
     adapter = subprocessAdapter({ command: a.command, cwd: a.cwd ? path.resolve(root, a.cwd) : root, env: a.env, passEnv: a.passEnv });
-  else adapter = await moduleAdapter(path.resolve(root, a.path), a.export);
+  else if (a.type === "python")
+    // Plain Python callable: `file.py:function`, served by the agencheck Python package.
+    adapter = subprocessAdapter({ command: [a.python ?? "python", "-m", "agencheck.serve", a.path], cwd: root, env: a.env, passEnv: ["PYTHONPATH", ...(a.passEnv ?? [])] });
+  else if (a.type === "module") adapter = await moduleAdapter(path.resolve(root, a.path), a.export);
+  else throw new Error(`Unknown agent type for "${id}"`);
   adapter.id = id;
   return adapter;
 }

@@ -14,7 +14,12 @@
         "properties": { "name": { "type": "string" }, "arguments": {}, "result": {}, "error": {}, "id": { "type": "string" } }
       }
     },
-    "otelSpans": { "type": "array", "items": { "type": "object", "required": ["name"] } }
+    "otelSpans": { "type": "array", "items": { "type": "object", "required": ["name"] } },
+    "messages": {
+      "description": "Chat transcript in OpenAI (tool_calls / role tool) or Anthropic (tool_use / tool_result blocks) format.",
+      "type": "array",
+      "items": { "type": "object", "required": ["role"] }
+    }
   },
   "$defs": {
     "event": {

@@ -117,6 +117,20 @@ export interface AgentTrace {
   toolCalls?: SimpleToolCall[];
   /** Basic OpenTelemetry span export (JSON) accepted by the normalizer. */
   otelSpans?: OtelSpan[];
+  /**
+   * A chat transcript, in OpenAI format (assistant `tool_calls` + `role: "tool"` replies) or
+   * Anthropic format (`tool_use` / `tool_result` content blocks). Most frameworks can export this.
+   */
+  messages?: ChatMessage[];
+}
+
+export interface ChatMessage {
+  role: string;
+  content?: unknown;
+  tool_calls?: Array<{ id?: string; type?: string; function?: { name: string; arguments?: string | Record<string, unknown> }; name?: string; arguments?: unknown }>;
+  tool_call_id?: string;
+  name?: string;
+  usage?: TokenUsage | { input_tokens?: number; output_tokens?: number; prompt_tokens?: number; completion_tokens?: number };
 }
 
 export interface SimpleToolCall {

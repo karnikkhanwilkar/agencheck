@@ -12,6 +12,8 @@ import { validateDatasetFile } from "../core/datasets/load.js";
 import { startMcpServer } from "../mcp/server.js";
 import { VERSION } from "../version.js";
 import { initProject } from "./init.js";
+import { startDashboard } from "../core/dashboard/server.js";
+import { runSchedules, parseInterval, type Schedule } from "../core/schedule/schedule.js";
 
 /** Exit codes (documented in docs/cli.md) */
 export const EXIT = { OK: 0, FAILURES: 1, USAGE: 2, UNTRUSTED: 3, CANCELLED: 130 } as const;
@@ -39,6 +41,12 @@ Commands:
   report [run] --format html|markdown|json [--out file]
   inspect <run> [caseId]       Show failed cases (or one case) with traces
   metrics                      List available metrics
+  dashboard [--port 4321]      Local web dashboard: run history, trends, comparisons, monitoring
+  monitor [--port 4500]        Production monitoring: POST /ingest live results (+ dashboard)
+      [--token <bearer>] [--host 127.0.0.1]
+  watch --agent A --dataset D --every 1h [--max-runs n] [--webhook url]
+                               Re-run on an interval and alert on regressions
+  schedule [--max-runs n]      Run every entry of "schedules" in the config
   mcp                          Start the MCP server on stdio
 
 Global: --config <file>  --json  --help  --version
@@ -54,6 +62,7 @@ async function main(argv: string[]): Promise<number> {
       repetitions: { type: "string" }, "allow-exec": { type: "boolean" }, format: { type: "string" }, out: { type: "string" },
       strict: { type: "boolean" }, tolerance: { type: "string" }, "fail-on-regression": { type: "boolean" }, probe: { type: "boolean" },
       json: { type: "boolean" }, help: { type: "boolean", short: "h" }, version: { type: "boolean", short: "v" }, force: { type: "boolean" },
+      port: { type: "string" }, host: { type: "string" }, token: { type: "string" }, every: { type: "string" }, "max-runs": { type: "string" }, webhook: { type: "string" },
     },
   });
   const [cmd, ...args] = positionals;
@@ -208,6 +217,44 @@ async function main(argv: string[]): Promise<number> {
       if (v.json) return json(ms), EXIT.OK;
       for (const m of ms) console.log(`${bold(m.name.padEnd(24))} ${dim((m.category ?? "").padEnd(12))} ${m.description ?? ""}`);
       return EXIT.OK;
+    }
+
+    case "dashboard":
+    case "monitor": {
+      const ingest = cmd === "monitor";
+      const { url } = await startDashboard(cfg, { port: int(v.port) ?? (ingest ? 4500 : 4321), host: v.host, ingest, ingestToken: v.token ?? process.env.AGENCHECK_INGEST_TOKEN });
+      console.log(`${bold("agencheck")} ${ingest ? "monitoring" : "dashboard"} on ${url}`);
+      if (ingest) console.log(dim(`  POST ${url}ingest  {"agentId": "...", "input": ..., "result": {AgentResult}, "latencyMs": 123}`));
+      console.log(dim("  Ctrl+C to stop"));
+      return -1;
+    }
+
+    case "watch":
+    case "schedule": {
+      let schedules: Schedule[];
+      if (cmd === "watch") {
+        if (!v.agent || !v.dataset || !v.every) { console.error(red("watch needs --agent, --dataset and --every (e.g. 1h)")); return EXIT.USAGE; }
+        parseInterval(v.every);
+        schedules = [{ agent: v.agent, dataset: v.dataset, every: v.every, metrics: list(v.metrics), webhook: v.webhook, tolerance: v.tolerance ? Number(v.tolerance) : undefined }];
+      } else {
+        schedules = cfg.config.schedules ?? [];
+        if (!schedules.length) { console.error(red('No "schedules" in config.')); return EXIT.USAGE; }
+      }
+      const ctrl = new AbortController();
+      process.once("SIGINT", () => ctrl.abort());
+      let regressions = 0;
+      await runSchedules(cfg, schedules, {
+        signal: ctrl.signal, maxRuns: int(v["max-runs"]),
+        onRun: (s, { report, comparison }) => {
+          const r = report.summary;
+          const status = comparison ? (comparison.regressed ? red("REGRESSION") : green("no regression")) : dim("first run");
+          if (comparison?.regressed) regressions++;
+          console.log(`${new Date().toISOString()} ${bold(s.agent)} on ${s.dataset}: ${r.passed}/${r.total} passed · ${status} · ${dim(report.runId)}`);
+          for (const c of comparison?.regressions ?? []) console.log(`    ${red("↓")} ${c.caseId}: ${c.before} → ${c.after}`);
+        },
+        onError: (s, e) => console.error(red(`${s.agent}: ${e.message}`)),
+      });
+      return regressions ? EXIT.FAILURES : EXIT.OK;
     }
 
     default:

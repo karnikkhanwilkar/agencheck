@@ -1,4 +1,4 @@
-import type { AgentResult, AgentTrace, OtelSpan, TokenUsage, TraceEvent, TraceEventType } from "../../protocol/types.js";
+import type { AgentResult, AgentTrace, ChatMessage, OtelSpan, TokenUsage, TraceEvent, TraceEventType } from "../../protocol/types.js";
 
 export interface ToolCall {
   index: number;
@@ -16,7 +16,7 @@ export interface ToolCall {
  */
 export interface NormalizedTrace {
   available: boolean;
-  source: "events" | "toolCalls" | "otel" | "none";
+  source: "events" | "toolCalls" | "otel" | "messages" | "none";
   events: TraceEvent[];
   toolCalls: ToolCall[];
   handoffs: Array<{ from?: string; to?: string }>;
@@ -97,6 +97,54 @@ function fromOtel(spans: OtelSpan[]): TraceEvent[] {
 
 const num = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : Number(v));
 
+function blockText(content: unknown): unknown {
+  if (Array.isArray(content)) {
+    const texts = content.map((b) => (b && typeof b === "object" && "text" in b ? (b as { text: unknown }).text : b));
+    return texts.length === 1 ? texts[0] : texts;
+  }
+  return content;
+}
+
+/** OpenAI chat and Anthropic Messages transcripts → canonical events. */
+export function fromMessages(messages: ChatMessage[]): TraceEvent[] {
+  const events: TraceEvent[] = [];
+  const names = new Map<string, string>();
+  for (const m of messages) {
+    // LLM usage attached to an assistant message
+    const u = m.usage as Record<string, number> | undefined;
+    if (m.role === "assistant" && u) {
+      events.push({ id: nextId(), type: "llm_response", timestamp: now(), data: { usage: { inputTokens: u.inputTokens ?? u.input_tokens ?? u.prompt_tokens, outputTokens: u.outputTokens ?? u.output_tokens ?? u.completion_tokens, costUsd: u.costUsd } } });
+    }
+    // OpenAI: assistant.tool_calls
+    for (const tc of m.tool_calls ?? []) {
+      const name = tc.function?.name ?? tc.name ?? "";
+      const callId = tc.id ?? nextId();
+      names.set(callId, name);
+      events.push({ id: nextId(), type: "tool_called", timestamp: now(), data: { tool: name, callId, arguments: parseMaybeJson(tc.function?.arguments ?? tc.arguments) } });
+    }
+    // OpenAI: role "tool"
+    if (m.role === "tool" && m.tool_call_id) {
+      const text = blockText(m.content);
+      const isErr = typeof text === "string" && /^(error|exception)\b/i.test(text);
+      events.push({ id: nextId(), type: isErr ? "tool_failed" : "tool_completed", timestamp: now(), data: { tool: names.get(m.tool_call_id) ?? m.name ?? "", callId: m.tool_call_id, [isErr ? "error" : "result"]: parseMaybeJson(text) } });
+    }
+    // Anthropic: content blocks
+    if (Array.isArray(m.content)) {
+      for (const b of m.content as Array<Record<string, unknown>>) {
+        if (!b || typeof b !== "object") continue;
+        if (b.type === "tool_use") {
+          names.set(String(b.id), String(b.name));
+          events.push({ id: nextId(), type: "tool_called", timestamp: now(), data: { tool: b.name, callId: b.id, arguments: b.input } });
+        } else if (b.type === "tool_result") {
+          const id = String(b.tool_use_id);
+          events.push({ id: nextId(), type: b.is_error ? "tool_failed" : "tool_completed", timestamp: now(), data: { tool: names.get(id) ?? "", callId: id, [b.is_error ? "error" : "result"]: blockText(b.content) } });
+        }
+      }
+    }
+  }
+  return events;
+}
+
 function fromSimple(trace: AgentTrace): TraceEvent[] {
   const events: TraceEvent[] = [];
   (trace.toolCalls ?? []).forEach((tc, i) => {
@@ -123,6 +171,9 @@ export function normalizeTrace(result: AgentResult | undefined): NormalizedTrace
   } else if (trace && Array.isArray(trace.otelSpans)) {
     source = "otel";
     events = fromOtel(trace.otelSpans);
+  } else if (trace && Array.isArray(trace.messages)) {
+    source = "messages";
+    events = fromMessages(trace.messages);
   }
 
   const toolCalls: ToolCall[] = [];

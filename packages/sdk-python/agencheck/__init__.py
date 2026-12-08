@@ -3,9 +3,10 @@ from .protocol import PROTOCOL_VERSION, AgentInfo, AgentRequest, AgentResult, er
 from .tracer import Tracer
 from .runtime import AgentContext, agent, handle_request, main, run_stdio, serve_http
 from . import dataset
+from .engine import evaluate, Metric
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = [
     "PROTOCOL_VERSION", "AgentInfo", "AgentRequest", "AgentResult", "AgentContext", "Tracer",
-    "agent", "handle_request", "main", "run_stdio", "serve_http", "error_result", "validate_result", "dataset",
+    "agent", "handle_request", "main", "run_stdio", "serve_http", "error_result", "validate_result", "dataset", "evaluate", "Metric",
 ]

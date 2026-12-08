@@ -1,6 +1,6 @@
 {
   "name": "agencheck",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Test any agent. Measure every action. Trust the outcome. Framework-agnostic AI agent evaluation: SDK, CLI and MCP server.",
   "type": "module",
   "license": "MIT",
