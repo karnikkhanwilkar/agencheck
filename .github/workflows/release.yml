@@ -1,0 +1,75 @@
+# Publishes npm + PyPI packages and a GitHub Release when you push a tag like v0.2.0.
+#
+# One-time setup (see docs/releasing.md):
+#   npm:  add an automation token as the repo secret NPM_TOKEN
+#   PyPI: add a "trusted publisher" on pypi.org for this repo + workflow release.yml + environment "pypi"
+name: Release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # create the GitHub Release
+  id-token: write   # npm provenance + PyPI trusted publishing (OIDC, no PyPI token needed)
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: npm ci
+      - run: pip install -e packages/sdk-python langgraph
+      - run: npm test
+      - run: npm run test:python
+      - name: Tag matches package versions
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          NPM=$(node -p "require('./packages/agencheck/package.json').version")
+          PY=$(python -c "import tomllib;print(tomllib.load(open('packages/sdk-python/pyproject.toml','rb'))['project']['version'])")
+          echo "tag=$TAG npm=$NPM pypi=$PY"
+          test "$TAG" = "$NPM" && test "$TAG" = "$PY"
+
+  npm:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: "https://registry.npmjs.org" }
+      - run: npm ci
+      - run: npm publish -w agencheck --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  pypi:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install build twine
+      - run: python -m build packages/sdk-python --outdir dist
+      - run: twine check dist/*
+      - name: Smoke-test the built wheel
+        run: |
+          python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.whl
+          /tmp/v/bin/python -c "import agencheck, agencheck.integrations; print(agencheck.__version__)"
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  github-release:
+    needs: [npm, pypi]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release from CHANGELOG
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          awk -v v="$V" '$0 ~ "^## \\["v"\\]"{f=1;next} /^## \[/{f=0} f' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "Agencheck $GITHUB_REF_NAME" --notes-file notes.md

@@ -9,8 +9,22 @@ description = "Agencheck for Python: universal AI agent evaluation — SDK, nati
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
+authors = [{ name = "Karnik Khanwilkar", email = "karnikkhanwilkar@gmail.com" }]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: Testing",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
 dependencies = []
-keywords = ["ai", "agents", "evaluation", "evals", "llm", "testing"]
+keywords = ["ai", "agents", "evaluation", "evals", "llm", "testing", "langgraph", "crewai", "autogen", "openai-agents"]
+
+[project.urls]
+Homepage = "https://github.com/karnikkhanwilkar/agencheck"
+Documentation = "https://github.com/karnikkhanwilkar/agencheck/blob/main/docs/python.md"
+Issues = "https://github.com/karnikkhanwilkar/agencheck/issues"
 
 [project.scripts]
 agencheck-py = "agencheck.cli:main"

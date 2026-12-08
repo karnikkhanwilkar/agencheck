@@ -1,0 +1,15 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened?, description: Include the command you ran and its output. }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What did you expect? }
+  - type: input
+    id: version
+    attributes: { label: Versions, placeholder: "agencheck 0.2.0, node 22, python 3.11, Windows 11" }
+    validations: { required: true }

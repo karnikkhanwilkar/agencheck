@@ -1,0 +1,16 @@
+name: Framework integration request
+description: Ask for (or offer to build) an adapter for an agent framework
+labels: [integration]
+body:
+  - type: input
+    id: framework
+    attributes: { label: Framework and version, placeholder: "e.g. PydanticAI 1.2" }
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes: { label: How does a run expose tool calls?, description: "Link docs or paste the shape of the run result / events." }
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options: [{ label: "I'd like to implement this adapter" }]

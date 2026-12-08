@@ -6,20 +6,73 @@
   "license": "MIT",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "bin": { "agencheck": "./dist/cli/index.js" },
-  "files": ["dist", "schemas"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "agencheck": "./dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "schemas",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-schemas.mjs",
-    "test": "npm run build && vitest run"
+    "test": "npm run build && vitest run",
+    "prepack": "npm run build && node scripts/prepack.mjs"
   },
-  "engines": { "node": ">=18" },
-  "peerDependencies": { "@anthropic-ai/sdk": "*" },
-  "peerDependenciesMeta": { "@anthropic-ai/sdk": { "optional": true } },
+  "engines": {
+    "node": ">=18"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": "*"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0",
     "vitest": "^3.0.0"
   },
-  "keywords": ["ai", "agents", "evaluation", "evals", "llm", "testing", "mcp"]
+  "keywords": [
+    "ai",
+    "agents",
+    "evaluation",
+    "evals",
+    "llm",
+    "testing",
+    "mcp",
+    "agent-evaluation",
+    "llm-evaluation",
+    "ai-testing",
+    "langgraph",
+    "crewai",
+    "autogen",
+    "openai-agents",
+    "claude",
+    "mcp-server",
+    "regression-testing"
+  ],
+  "author": "Karnik Khanwilkar <karnikkhanwilkar@gmail.com>",
+  "homepage": "https://github.com/karnikkhanwilkar/agencheck#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/karnikkhanwilkar/agencheck.git",
+    "directory": "packages/agencheck"
+  },
+  "bugs": {
+    "url": "https://github.com/karnikkhanwilkar/agencheck/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }

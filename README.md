@@ -1,5 +1,10 @@
 # Agencheck
 
+[![CI](https://github.com/karnikkhanwilkar/agencheck/actions/workflows/ci.yml/badge.svg)](https://github.com/karnikkhanwilkar/agencheck/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/agencheck)](https://www.npmjs.com/package/agencheck)
+[![PyPI](https://img.shields.io/pypi/v/agencheck)](https://pypi.org/project/agencheck/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 **Test any agent. Measure every action. Trust the outcome.**
 
 Agencheck is an open-source, framework-agnostic toolkit for evaluating AI agents. It looks at the
@@ -39,7 +44,30 @@ Agencheck catches that it **skipped the eligibility check** and refunded an orde
 - **Operations.** Docker sandbox, local dashboard, scheduled evaluations with webhooks, and production
   monitoring of live traffic.
 
-## Quick start (from this repository)
+## Install
+
+```bash
+npm install -D agencheck        # Node.js ≥ 18: engine, CLI, MCP server, dashboard
+pip install agencheck           # Python ≥ 3.9: SDK, native engine, framework adapters
+
+npx agencheck init              # config + example agent + dataset
+npx agencheck run               # evaluate it
+```
+
+Use it from your coding agent (Claude Code, Cursor, …) via MCP:
+
+```json
+{ "mcpServers": { "agencheck": { "command": "npx", "args": ["-y", "agencheck", "mcp"] } } }
+```
+
+In CI:
+
+```yaml
+- uses: karnikkhanwilkar/agencheck@v0.2.0
+  with: { agent: support, dataset: refunds }
+```
+
+## Try the full demo (from this repository)
 
 Requires Node.js ≥ 18 (Python ≥ 3.9 for the Python examples).
 
@@ -67,9 +95,6 @@ python -m agencheck run --agent support-py --dataset refunds   # native Python e
 ```
 
 In your own project, `agencheck init` scaffolds a config, an example agent and a dataset.
-
-> The packages are not published to npm or PyPI yet, so `npx agencheck`, `pip install agencheck` and the GitHub Action
-> only work after a release. Until then, run Agencheck from a clone as shown above.
 
 ## How it works
 
@@ -278,7 +303,7 @@ Python has the same core commands: `agencheck-py run | validate | list | report 
 ## MCP server
 
 ```json
-{ "mcpServers": { "agencheck": { "command": "node", "args": ["/path/to/agencheck/packages/agencheck/dist/cli/index.js", "mcp"], "cwd": "/path/to/your/project" } } }
+{ "mcpServers": { "agencheck": { "command": "npx", "args": ["-y", "agencheck", "mcp"], "cwd": "/path/to/your/project" } } }
 ```
 
 Tools: `discover_agents`, `validate_agent`, `list_datasets`, `generate_dataset`, `run_evaluation`,
@@ -354,6 +379,11 @@ Docker sandbox run.
 
 Not done: npm/PyPI releases, and real-package verification for CrewAI, AutoGen, the OpenAI Agents SDK and the
 Claude Agent SDK (those adapters are contract-tested against the documented result shapes).
+
+## Contributing
+
+Adapters for more frameworks, new metrics and example agents in other languages are especially welcome.
+See [CONTRIBUTING.md](CONTRIBUTING.md); report vulnerabilities per [SECURITY.md](SECURITY.md).
 
 ## Development
 
