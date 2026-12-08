@@ -60,6 +60,8 @@ export interface RunReport {
   startedAt: string;
   finishedAt: string;
   durationMs: number;
+  /** One-time agent setup (e.g. sandbox start-up), excluded from per-case latency. */
+  setupMs?: number;
   agent: { id: string; name?: string; version?: string; framework?: string; protocolVersion?: string; capabilities?: AgentInfo["capabilities"] };
   dataset: DatasetRef & { caseCount: number };
   config: {

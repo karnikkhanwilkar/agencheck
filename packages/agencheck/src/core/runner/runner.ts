@@ -199,6 +199,13 @@ export async function runEvaluation(opts: RunOptions): Promise<RunReport> {
   const resolved = opts.metrics?.length ? registry.resolve(opts.metrics) : undefined;
   const runId = newRunId();
   const startedAt = new Date();
+  // One-time setup (e.g. starting a sandbox container) is measured and reported separately,
+  // so it never inflates per-case latency.
+  let setupMs: number | undefined;
+  try {
+    const s = await opts.agent.setup?.();
+    if (s) setupMs = s.setupMs;
+  } catch { /* setup failures surface as per-case errors */ }
   let info: AgentInfo | undefined;
   try {
     info = await opts.agent.describe?.();
@@ -256,6 +263,7 @@ export async function runEvaluation(opts: RunOptions): Promise<RunReport> {
     startedAt: startedAt.toISOString(),
     finishedAt: finishedAt.toISOString(),
     durationMs: finishedAt.getTime() - startedAt.getTime(),
+    ...(setupMs !== undefined ? { setupMs } : {}),
     agent: { id: opts.agentId, name: info?.name, version: info?.version, framework: info?.framework, protocolVersion: info?.protocolVersion, capabilities: info?.capabilities },
     dataset: { ...opts.dataset, caseCount: cases.length },
     config,

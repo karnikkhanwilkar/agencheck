@@ -116,6 +116,35 @@ class EngineTests(unittest.TestCase):
             self.assertTrue(evaluate(tamper, f)["summary"]["integrityViolation"])
 
 
+class IsolationTests(unittest.TestCase):
+    def test_isolate_kills_hung_function(self):
+        sys.path.insert(0, os.path.dirname(__file__))
+        from _agents import hang_or_echo
+        t0 = time.time()
+        r = evaluate(hang_or_echo, [{"id": "loop", "input": "hang"}, {"id": "after", "input": "x", "expected": {"output": "ok:x"}}],
+                     timeout_ms=3000, isolate=True)
+        self.assertEqual([c["verdict"] for c in r["cases"]], ["error", "passed"])
+        self.assertEqual(r["cases"][0]["trials"][0]["result"]["error"]["code"], "timeout")
+        self.assertLess(time.time() - t0, 20)
+
+    def test_python_agent_type_runs_in_a_separate_process(self):
+        a = create_adapter("p", {"type": "python", "path": "examples/python-agent/agent.py:support_agent", "trusted": True}, REPO)
+        out = a({"input": "Where is my order?", "context": {"customer_id": "test-user-03"}}, 30)
+        self.assertIn("shipped", out["output"])
+        self.assertTrue(any(e["type"] == "tool_called" for e in out["trace"]["events"]))
+
+    @unittest.skipUnless(shutil.which("docker") and subprocess.run(["docker", "image", "inspect", "node:22-trixie-slim"], capture_output=True).returncode == 0, "docker image missing")
+    def test_warm_docker_setup_excluded_and_cleaned_up(self):
+        ps = lambda: len(subprocess.run(["docker", "ps", "-aq", "--filter", "name=agencheck-"], capture_output=True, text=True).stdout.split())  # noqa: E731
+        before = ps()
+        cfg = json.load(open(os.path.join(REPO, "agencheck.config.json"), encoding="utf-8"))
+        a = create_adapter("sb", cfg["agents"]["support-sandboxed"], REPO)
+        r = evaluate(a, [{"id": "s", "input": "Where is my order?", "context": {"customer_id": "test-user-03"}, "expected": {"output_contains": "shipped"}}], timeout_ms=60000)
+        self.assertEqual(r["cases"][0]["verdict"], "passed")
+        self.assertGreater(r["setupMs"], 0)
+        self.assertEqual(ps(), before)
+
+
 @unittest.skipUnless(shutil.which("node") and os.path.exists(NODE_CLI), "Node CLI not built")
 class CrossLanguageParityTest(unittest.TestCase):
     """The TypeScript and Python engines must agree on every verdict, metric status and score."""

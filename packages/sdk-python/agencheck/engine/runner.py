@@ -123,6 +123,54 @@ def http_adapter(url: str, headers: Optional[Dict[str, str]] = None) -> Adapter:
     return run
 
 
+def warm_docker_adapter(container: Any) -> Adapter:
+    def run(req: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        try:
+            cmd = container.exec_command()
+        except RuntimeError as exc:
+            return {"status": "error", "error": {"code": "sandbox_failed", "message": str(exc)}}
+        try:
+            return subprocess_adapter(cmd)(req, timeout)
+        except TimeoutError:
+            container.kill()  # `docker exec` can't stop the process inside the container
+            raise
+    run.__agencheck_adapter__ = True  # type: ignore[attr-defined]
+    run.setup = lambda: (container.start(), container.setup_ms)[1]  # type: ignore[attr-defined]
+    run.close = container.kill  # type: ignore[attr-defined]
+    return run
+
+
+def _process_entry(fn: Callable[..., Any], req: Dict[str, Any], q: Any) -> None:
+    try:
+        q.put(handle_request(fn, req))
+    except Exception as exc:  # pragma: no cover - handle_request already catches agent errors
+        q.put({"status": "error", "error": {"code": "agent_exception", "message": str(exc)}})
+
+
+def process_adapter(fn: Callable[..., Any]) -> Adapter:
+    """Runs a module-level function in a child process per request; terminated on timeout (hard stop).
+    The function must be importable (defined at module top level), not a lambda or closure."""
+    import multiprocessing as mp
+    ctx = mp.get_context("spawn")
+
+    def run(req: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        if req.get("kind") == "describe":
+            return handle_request(fn, req, getattr(fn, "__agencheck_info__", None))
+        q = ctx.Queue()
+        p = ctx.Process(target=_process_entry, args=(fn, req, q), daemon=True)
+        p.start()
+        try:
+            return q.get(timeout=timeout)
+        except Exception:
+            raise TimeoutError(f"Agent did not respond within {int(timeout * 1000)} ms")
+        finally:
+            if p.is_alive():
+                p.terminate()
+            p.join(1)
+    run.__agencheck_adapter__ = True  # type: ignore[attr-defined]
+    return run
+
+
 def load_python_callable(spec: str, root: str = ".") -> Callable[..., Any]:
     """'path/to/file.py:function' → the function."""
     path, _, attr = spec.rpartition(":") if ":" in spec.replace(":\\", "") else (spec, "", "agent")
@@ -146,11 +194,17 @@ def create_adapter(agent_id: str, cfg: Dict[str, Any], root: str, allow_exec: bo
         return http_adapter(cfg["url"], cfg.get("headers"))
     if t == "subprocess":
         if cfg.get("sandbox", {}).get("type") == "docker":
-            from .sandbox import docker_command
-            return subprocess_adapter(docker_command(cfg, root), cwd=root, env=None, pass_env=None)
+            from .sandbox import WarmContainer, docker_command
+            if cfg["sandbox"].get("mode") == "fresh":
+                return subprocess_adapter(docker_command(cfg, root), cwd=root, env=None, pass_env=None)
+            return warm_docker_adapter(WarmContainer(cfg, root))
         return subprocess_adapter(cfg["command"], cwd=str(Path(root, cfg.get("cwd", "."))), env=cfg.get("env"), pass_env=cfg.get("passEnv"))
     if t == "python":
-        return callable_adapter(load_python_callable(cfg["path"], root))
+        if cfg.get("isolation") == "inline":
+            return callable_adapter(load_python_callable(cfg["path"], root))
+        # Default: a separate process, so a hung agent is killed on timeout (threads can't be).
+        return subprocess_adapter([cfg.get("python", sys.executable), "-m", "agencheck.serve", cfg["path"]], cwd=root,
+                                  env=cfg.get("env"), pass_env=["PYTHONPATH", *(cfg.get("passEnv") or [])])
     if t == "module":
         return subprocess_adapter(["node", "-e", _NODE_MODULE_SHIM, str(Path(root, cfg["path"]).resolve()), cfg.get("export", "default")], cwd=root)
     raise ValueError(f'Unknown agent type "{t}"')
@@ -249,9 +303,15 @@ def evaluate(agent: Union[Adapter, Callable[..., Any]], dataset: Union[str, Path
              judge: Any = None, concurrency: int = 1, timeout_ms: int = 30000, retries: int = 0, repetitions: int = 1,
              pass_threshold: float = 1.0, tags: Optional[List[str]] = None, redact_fields: Optional[List[str]] = None,
              cancel: Optional[threading.Event] = None, on_case: Optional[Callable[[Dict[str, Any], int], None]] = None,
-             output_dir: Optional[str] = None, agent_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Runs every case against the agent and returns a RunReport dict (identical schema to the TS engine)."""
-    adapter: Adapter = agent if getattr(agent, "__agencheck_adapter__", False) else callable_adapter(agent)  # type: ignore[assignment]
+             output_dir: Optional[str] = None, agent_info: Optional[Dict[str, Any]] = None, isolate: bool = False) -> Dict[str, Any]:
+    """Runs every case against the agent and returns a RunReport dict (identical schema to the TS engine).
+
+    isolate=True runs a plain function agent in a child process so a hung agent is killed on timeout.
+    """
+    if getattr(agent, "__agencheck_adapter__", False):
+        adapter: Adapter = agent  # type: ignore[assignment]
+    else:
+        adapter = process_adapter(agent) if isolate else callable_adapter(agent)
     registry = dict(BUILTIN)
     for m in custom_metrics or []:
         registry[m.name] = m
@@ -260,6 +320,12 @@ def evaluate(agent: Union[Adapter, Callable[..., Any]], dataset: Union[str, Path
     timeout = timeout_ms / 1000
     started = dt.datetime.now(dt.timezone.utc)
     run_id = new_run_id(started)
+    setup_ms = None
+    if hasattr(adapter, "setup"):
+        try:
+            setup_ms = adapter.setup()  # type: ignore[attr-defined]
+        except Exception:
+            setup_ms = None  # failures surface as per-case errors
     info = agent_info
     if info is None:
         try:
@@ -399,8 +465,15 @@ def evaluate(agent: Union[Adapter, Callable[..., Any]], dataset: Union[str, Path
         "summary": summarize(cases, integrity),
         "cases": cases,
     }
+    if setup_ms is not None:
+        report["setupMs"] = setup_ms
     if fatal:
         report["error"] = fatal[0]
+    if hasattr(adapter, "close"):
+        try:
+            adapter.close()  # type: ignore[attr-defined]
+        except Exception:
+            pass
     if output_dir:
         save_run(report, output_dir)
     return report

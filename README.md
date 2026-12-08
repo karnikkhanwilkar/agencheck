@@ -344,9 +344,12 @@ schedule; `agencheck monitor` accepts live production results and checks them ag
 - The agent never receives expected results. Dataset tampering during a run is detected.
 - Example tools are mocks. Use mocked or controlled tools for anything with real side effects.
 
+- **Hard timeouts everywhere.** JS `module` agents run in worker threads, `python` agents in their own
+  process, and sandboxed agents in a container. On timeout each is terminated, even mid-infinite-loop.
+- The sandbox starts one warm container per run. Its start-up is reported as `setupMs` and is **not**
+  counted in agent latency (`"mode": "fresh"` gives a new container per request).
+
 Full mapping to the PRD's security requirements is in [docs/security.md](docs/security.md).
-**Limitation:** in-process agents (JS `module`, Python callables) can't be killed on timeout, so use
-`subprocess` with the Docker sandbox for untrusted code. Container start-up counts toward latency.
 
 ## Repository layout
 
@@ -374,11 +377,13 @@ features:
 | Hosted dashboard, team collaboration (P2) | Local dashboard only. Hosted, multi-user features need a server product and are out of scope for the OSS toolkit. |
 
 Measured: about **0.15 ms** of orchestration overhead per case (target < 100 ms, `benchmarks/overhead.mjs`).
-Tests: 60 TypeScript + 26 Python, including cross-language parity, a real LangGraph graph, and a real
+Tests: 63 TypeScript + 29 Python, including cross-language parity, a real LangGraph graph, and a real
 Docker sandbox run.
 
-Not done: npm/PyPI releases, and real-package verification for CrewAI, AutoGen, the OpenAI Agents SDK and the
-Claude Agent SDK (those adapters are contract-tested against the documented result shapes).
+Published: [`agencheck` on npm](https://www.npmjs.com/package/agencheck) and [on PyPI](https://pypi.org/project/agencheck/).
+
+Not done yet: real-package verification for CrewAI, AutoGen, the OpenAI Agents SDK and the Claude Agent SDK
+(those adapters are contract-tested against the documented result shapes; LangGraph is verified against the real library).
 
 ## Contributing
 

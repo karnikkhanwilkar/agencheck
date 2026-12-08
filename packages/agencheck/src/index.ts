@@ -6,6 +6,7 @@ export {
   type AgentFunction, type AgentContext, type HttpAgentOptions, type SubprocessAgentOptions,
 } from "./adapters/adapters.js";
 export { Tracer } from "./adapters/tracer.js";
+export { workerModuleAdapter, dockerExecAdapter } from "./adapters/isolated.js";
 export { streamCases, loadCases, validateCase, validateDatasetFile, datasetRef, writeCases, defineDataset, DatasetError } from "./core/datasets/load.js";
 export type { EvalCase, Expected, DatasetRef } from "./core/datasets/types.js";
 export type { Metric, MetricResult, MetricStatus, MetricSpec, EvaluationContext } from "./core/metrics/types.js";
@@ -21,7 +22,7 @@ export type { RunReport, CaseResult, TrialResult, RunSummary, CaseVerdict } from
 export { RunStore } from "./core/storage/store.js";
 export { compareRuns, type Comparison } from "./core/compare/compare.js";
 export { renderReport, renderMarkdown, renderHtml, renderJson, renderComparisonMarkdown, type ReportFormat } from "./core/reports/reports.js";
-export { loadConfig, createAdapter, resolveDataset, dockerCommand, type AgencheckConfig, type AgentConfig, type DockerSandbox } from "./core/config.js";
+export { loadConfig, createAdapter, resolveDataset, dockerCommand, dockerRunArgs, type AgencheckConfig, type AgentConfig, type DockerSandbox } from "./core/config.js";
 export { VERSION } from "./version.js";
 export { startDashboard, createDashboardServer, sparkline, type ServerOptions } from "./core/dashboard/server.js";
 export { evaluateLive, monitorStats, shouldAlert, MonitorStore, type MonitorPolicy, type MonitorEvent, type MonitorRecord } from "./core/monitor/monitor.js";

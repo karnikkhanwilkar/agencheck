@@ -3,6 +3,15 @@
 All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Hard timeouts for every agent type: JS `module` agents run in terminable worker threads (default
+  `isolation: "worker"`), `python` agents run in their own process, `evaluate(fn, isolate=True)` in Python.
+- Warm Docker sandbox (default): one container per run via `docker exec`; start-up reported as `setupMs`
+  and excluded from latency. `"mode": "fresh"` keeps a container per request.
+- `setup()` hook on `AgentAdapter`.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

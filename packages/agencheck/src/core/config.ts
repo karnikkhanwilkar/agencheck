@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import type { AgentAdapter } from "../protocol/types.js";
 import { ExecutionNotAuthorizedError, httpAdapter, moduleAdapter, subprocessAdapter } from "../adapters/adapters.js";
+import { dockerExecAdapter, workerModuleAdapter } from "../adapters/isolated.js";
 import type { MetricSpec } from "./metrics/types.js";
 import type { JudgeConfig } from "./judges/types.js";
 
@@ -19,21 +20,31 @@ export interface DockerSandbox {
   /** Mount read-only and use a read-only root filesystem (default true). */
   readOnly?: boolean;
   env?: Record<string, string>;
+  /** "warm" (default): one container per run, requests via `docker exec`, start-up excluded from latency.
+   *  "fresh": a new container per request (strongest isolation, start-up counted in latency). */
+  mode?: "warm" | "fresh";
 }
 
 export type AgentConfig =
   | { type: "http"; url: string; headers?: Record<string, string>; description?: string }
   | { type: "subprocess"; command: string[]; cwd?: string; env?: Record<string, string>; passEnv?: string[]; trusted?: boolean; sandbox?: DockerSandbox; description?: string }
-  | { type: "module"; path: string; export?: string; trusted?: boolean; description?: string }
+  | { type: "module"; path: string; export?: string; trusted?: boolean; description?: string;
+      /** "worker" (default): run in a worker thread that is terminated on timeout. "inline": same thread (cannot be stopped). */
+      isolation?: "worker" | "inline" }
   | { type: "python"; path: string; python?: string; env?: Record<string, string>; passEnv?: string[]; trusted?: boolean; description?: string };
 
 /** Wraps a command in `docker run` with no network, read-only filesystem, dropped capabilities and resource limits. */
 export function dockerCommand(command: string[], sb: DockerSandbox, root: string, cwd?: string): string[] {
+  return ["docker", "run", "--rm", "-i", ...dockerRunArgs(sb, root, cwd), sb.image, ...command];
+}
+
+/** Isolation flags shared by fresh (`docker run` per request) and warm (`docker exec`) modes. */
+export function dockerRunArgs(sb: DockerSandbox, root: string, cwd?: string): string[] {
   if (!sb.image) throw new Error('sandbox.image is required for {"type": "docker"}');
   const mount = path.resolve(root, sb.mount ?? cwd ?? ".");
   const ro = sb.readOnly !== false;
   return [
-    "docker", "run", "--rm", "-i", "--init",
+    "--init",
     "--network", sb.network ? "bridge" : "none",
     "--memory", String(sb.memory ?? "512m"), "--cpus", String(sb.cpus ?? "1"), "--pids-limit", String(sb.pidsLimit ?? 256),
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
@@ -41,7 +52,6 @@ export function dockerCommand(command: string[], sb: DockerSandbox, root: string
     "-e", "AGENCHECK=1", "-e", "PYTHONUNBUFFERED=1", "-e", "PYTHONIOENCODING=utf-8",
     ...(ro ? ["--read-only", "--tmpfs", "/tmp:rw,size=64m"] : []),
     ...Object.entries(sb.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-    sb.image, ...command,
   ];
 }
 
@@ -120,13 +130,16 @@ export async function createAdapter(id: string, a: AgentConfig, root: string, op
   let adapter: AgentAdapter;
   if (a.type === "http") adapter = httpAdapter({ url: a.url, headers: a.headers });
   else if (a.type === "subprocess" && a.sandbox)
-    adapter = subprocessAdapter({ command: dockerCommand(a.command, a.sandbox, root, a.cwd), cwd: root });
+    adapter = a.sandbox.mode === "fresh"
+      ? subprocessAdapter({ command: dockerCommand(a.command, a.sandbox, root, a.cwd), cwd: root })
+      : dockerExecAdapter(dockerRunArgs(a.sandbox, root, a.cwd), a.sandbox.image, a.command);
   else if (a.type === "subprocess")
     adapter = subprocessAdapter({ command: a.command, cwd: a.cwd ? path.resolve(root, a.cwd) : root, env: a.env, passEnv: a.passEnv });
   else if (a.type === "python")
     // Plain Python callable: `file.py:function`, served by the agencheck Python package.
     adapter = subprocessAdapter({ command: [a.python ?? "python", "-m", "agencheck.serve", a.path], cwd: root, env: a.env, passEnv: ["PYTHONPATH", ...(a.passEnv ?? [])] });
-  else if (a.type === "module") adapter = await moduleAdapter(path.resolve(root, a.path), a.export);
+  else if (a.type === "module")
+    adapter = a.isolation === "inline" ? await moduleAdapter(path.resolve(root, a.path), a.export) : workerModuleAdapter(path.resolve(root, a.path), a.export);
   else throw new Error(`Unknown agent type for "${id}"`);
   adapter.id = id;
   return adapter;

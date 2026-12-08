@@ -23,7 +23,7 @@ export function renderMarkdown(r: RunReport): string {
   lines.push(`| Agent | ${mdCell(r.agent.id)}${r.agent.version ? ` v${r.agent.version}` : ""}${r.agent.framework ? ` (${r.agent.framework})` : ""} |`);
   lines.push(`| Dataset | ${mdCell(r.dataset.id)} · ${r.dataset.caseCount} cases · sha256 \`${r.dataset.hash.slice(0, 12)}\` |`);
   lines.push(`| Config | metrics: ${Array.isArray(r.config.metrics) ? r.config.metrics.join(", ") : "auto"} · concurrency ${r.config.concurrency} · timeout ${r.config.timeoutMs} ms · retries ${r.config.retries} · repetitions ${r.config.repetitions} |`);
-  lines.push(`| Duration | ${r.durationMs} ms |`);
+  lines.push(`| Duration | ${r.durationMs} ms${r.setupMs !== undefined ? ` (+ setup ${r.setupMs} ms, excluded from latency)` : ""} |`);
   if (s.integrityViolation) lines.push(`| ⚠ Integrity | **The dataset file changed during the run. Results are untrusted.** |`);
   lines.push("");
   lines.push(`## Summary`);

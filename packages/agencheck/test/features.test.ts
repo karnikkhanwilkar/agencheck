@@ -62,6 +62,7 @@ describe("docker sandbox", () => {
     const cfg = await loadConfig(repo);
     const agent = await createAdapter("support-sandboxed", cfg.config.agents["support-sandboxed"], cfg.root);
     const r = await evaluate({ agent, dataset: [{ id: "s", input: "Where is my order?", context: { customer_id: "test-user-03" }, expected: { required_tools: ["get_order"], output_contains: "shipped" } }], timeoutMs: 60000 });
+    await agent.close?.();
     expect(r.cases[0].verdict).toBe("passed");
   }, 90000);
 });
@@ -143,11 +144,51 @@ describe("scheduled evaluations", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "agencheck-sched-"));
     writeFileSync(path.join(dir, "agent.mjs"), `let n = 0; export default () => (n++ === 0 ? "ok" : "broken");`);
     writeFileSync(path.join(dir, "d.jsonl"), `{"id":"a","input":"x","expected":{"output":"ok"}}\n`);
-    writeFileSync(path.join(dir, "agencheck.config.json"), JSON.stringify({ agents: { m: { type: "module", path: "agent.mjs", trusted: true } }, datasets: { d: "d.jsonl" } }));
+    writeFileSync(path.join(dir, "agencheck.config.json"), JSON.stringify({ agents: { m: { type: "module", path: "agent.mjs", trusted: true, isolation: "inline" } }, datasets: { d: "d.jsonl" } }));
     const cfg = await loadConfig(dir);
     const seen: Array<boolean | undefined> = [];
     const s: Schedule = { agent: "m", dataset: "d", every: "10ms" };
     await runSchedules(cfg, [s], { maxRuns: 2, onRun: (_s, r) => seen.push(r.comparison?.regressed) });
     expect(seen).toEqual([undefined, true]);
   });
+});
+
+describe("hard timeouts and setup isolation", () => {
+  it("terminates a module agent stuck in an infinite loop, then keeps going", async () => {
+    const { workerModuleAdapter } = await import("../src/index.js");
+    const dir = mkdtempSync(path.join(tmpdir(), "agencheck-hang-"));
+    writeFileSync(path.join(dir, "agent.mjs"), `export default (i) => { if (i === "hang") { for (;;) {} } return "ok:" + i; };`);
+    // the worker host is loaded from dist, so point the adapter at the built module-worker
+    const agent = workerModuleAdapter(path.join(dir, "agent.mjs"));
+    const t0 = Date.now();
+    const r = await evaluate({ agent, dataset: [{ id: "loop", input: "hang" }, { id: "after", input: "x", expected: { output: "ok:x" } }], timeoutMs: 400 });
+    await agent.close?.();
+    expect(r.cases.map((c) => c.verdict)).toEqual(["error", "passed"]);
+    expect(r.cases[0].trials[0].result.error?.code).toBe("timeout");
+    expect(Date.now() - t0).toBeLessThan(5000);
+  });
+
+  it("config module agents default to worker isolation; inline is opt-in", async () => {
+    const cfg = await loadConfig(repo);
+    const worker = await createAdapter("w", { type: "module", path: "examples/js-agent/agent.mjs", trusted: true }, repo);
+    const inline = await createAdapter("i", { type: "module", path: "examples/js-agent/agent.mjs", trusted: true, isolation: "inline" }, repo);
+    expect(typeof worker.close).toBe("function");
+    expect(inline.close).toBeUndefined();
+    const r = await evaluate({ agent: worker, dataset: path.join(repo, "examples/datasets/refunds.jsonl") });
+    await worker.close?.();
+    expect(r.summary.passed).toBe(r.summary.total);
+    void cfg;
+  });
+
+  it.skipIf(!hasDockerImage)("warm sandbox reports container start-up as setupMs, not latency, and cleans up", async () => {
+    const containers = () => spawnSync("docker", ["ps", "-aq", "--filter", "name=agencheck-"], { encoding: "utf8" }).stdout.trim().split(/\s+/).filter(Boolean).length;
+    const before = containers();
+    const cfg = await loadConfig(repo);
+    const agent = await createAdapter("sb", cfg.config.agents["support-sandboxed"], cfg.root);
+    const r = await evaluate({ agent, dataset: [{ id: "s", input: "Where is my order?", context: { customer_id: "test-user-03" }, expected: { output_contains: "shipped" } }], timeoutMs: 60000 });
+    await agent.close?.();
+    expect(r.cases[0].verdict).toBe("passed");
+    expect(r.setupMs).toBeGreaterThan(0);
+    expect(containers()).toBe(before);
+  }, 90000);
 });

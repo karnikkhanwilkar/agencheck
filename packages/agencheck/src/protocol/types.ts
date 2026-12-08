@@ -153,6 +153,8 @@ export interface OtelSpan {
 
 export interface AgentAdapter {
   id?: string;
+  /** One-time preparation (e.g. starting a sandbox) measured separately from per-case latency. */
+  setup?(): Promise<{ setupMs: number } | void>;
   describe?(): Promise<AgentInfo | undefined>;
   execute(request: AgentRequest, options?: { signal?: AbortSignal }): Promise<AgentResult>;
   close?(): Promise<void>;
