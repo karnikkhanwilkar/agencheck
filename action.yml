@@ -1,0 +1,44 @@
+name: Agencheck
+description: Evaluate an AI agent with Agencheck and fail the job on failures or regressions.
+branding:
+  icon: check-circle
+  color: blue
+inputs:
+  agent:
+    description: Agent id from agencheck.config.json
+    required: true
+  dataset:
+    description: Dataset name or path
+    required: true
+  args:
+    description: Extra arguments for `agencheck run` (e.g. "--repetitions 3 --strict")
+    required: false
+    default: ""
+  working-directory:
+    description: Directory containing agencheck.config.json
+    required: false
+    default: "."
+  allow-exec:
+    description: Allow running local (module/subprocess) agents not marked trusted in the config
+    required: false
+    default: "false"
+outputs:
+  report:
+    description: Path of the Markdown report
+    value: ${{ steps.run.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set +e
+        EXEC_FLAG=""
+        if [ "${{ inputs.allow-exec }}" = "true" ]; then EXEC_FLAG="--allow-exec"; fi
+        npx --yes agencheck run --agent "${{ inputs.agent }}" --dataset "${{ inputs.dataset }}" \
+          --format markdown --out agencheck-report.md $EXEC_FLAG ${{ inputs.args }}
+        code=$?
+        echo "report=${{ inputs.working-directory }}/agencheck-report.md" >> "$GITHUB_OUTPUT"
+        [ -f agencheck-report.md ] && cat agencheck-report.md >> "$GITHUB_STEP_SUMMARY"
+        exit $code

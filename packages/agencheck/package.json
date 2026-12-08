@@ -1,0 +1,25 @@
+{
+  "name": "agencheck",
+  "version": "0.1.0",
+  "description": "Test any agent. Measure every action. Trust the outcome. Framework-agnostic AI agent evaluation: SDK, CLI and MCP server.",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+  "bin": { "agencheck": "./dist/cli/index.js" },
+  "files": ["dist", "schemas"],
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-schemas.mjs",
+    "test": "npm run build && vitest run"
+  },
+  "engines": { "node": ">=18" },
+  "peerDependencies": { "@anthropic-ai/sdk": "*" },
+  "peerDependenciesMeta": { "@anthropic-ai/sdk": { "optional": true } },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "keywords": ["ai", "agents", "evaluation", "evals", "llm", "testing", "mcp"]
+}

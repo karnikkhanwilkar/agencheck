@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/karnikkhanwilkar/agencheck/protocol/1.0/trace.schema.json",
+  "title": "AgentTrace",
+  "description": "Execution trace. Provide `events` (canonical), or the simplified `toolCalls`, or exported OpenTelemetry `otelSpans`.",
+  "type": "object",
+  "properties": {
+    "events": { "type": "array", "items": { "$ref": "#/$defs/event" } },
+    "toolCalls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string" }, "arguments": {}, "result": {}, "error": {}, "id": { "type": "string" } }
+      }
+    },
+    "otelSpans": { "type": "array", "items": { "type": "object", "required": ["name"] } }
+  },
+  "$defs": {
+    "event": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": {
+          "enum": ["agent_started", "agent_completed", "llm_request", "llm_response", "tool_called", "tool_completed",
+                   "tool_failed", "agent_handoff", "memory_read", "memory_write", "exception", "custom"]
+        },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "parentId": { "type": "string" },
+        "name": { "type": "string" },
+        "data": { "type": "object" }
+      }
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/karnikkhanwilkar/agencheck/protocol/1.0/agent-info.schema.json",
+  "title": "AgentInfo",
+  "description": "Returned for a {\"kind\":\"describe\"} request: agent identity and capability declaration.",
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "protocolVersion": { "type": "string" },
+    "framework": { "type": "string" },
+    "description": { "type": "string" },
+    "capabilities": {
+      "type": "object",
+      "properties": {
+        "level": { "enum": [1, 2, 3, 4] },
+        "traces": { "type": "boolean" },
+        "toolCalls": { "type": "boolean" },
+        "handoffs": { "type": "boolean" },
+        "memory": { "type": "boolean" },
+        "tokenUsage": { "type": "boolean" },
+        "sessions": { "type": "boolean" },
+        "mockTools": { "type": "boolean" }
+      }
+    }
+  }
+}

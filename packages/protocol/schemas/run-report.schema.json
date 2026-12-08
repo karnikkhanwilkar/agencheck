@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/karnikkhanwilkar/agencheck/protocol/1.0/run-report.schema.json",
+  "title": "RunReport",
+  "type": "object",
+  "required": ["schemaVersion", "runId", "status", "agent", "dataset", "summary", "cases"],
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "runId": { "type": "string" },
+    "status": { "enum": ["completed", "cancelled", "failed"] },
+    "startedAt": { "type": "string" },
+    "finishedAt": { "type": "string" },
+    "durationMs": { "type": "number" },
+    "agent": { "type": "object", "required": ["id"] },
+    "dataset": { "type": "object", "required": ["id", "hash"] },
+    "config": { "type": "object" },
+    "configHash": { "type": "string" },
+    "summary": {
+      "type": "object",
+      "required": ["total", "passed", "failed", "inconclusive", "errored"],
+      "properties": {
+        "total": { "type": "integer" },
+        "passed": { "type": "integer" },
+        "failed": { "type": "integer" },
+        "inconclusive": { "type": "integer" },
+        "errored": { "type": "integer" },
+        "passRate": { "type": ["number", "null"] }
+      }
+    },
+    "cases": { "type": "array" }
+  }
+}

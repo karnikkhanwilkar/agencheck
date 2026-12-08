@@ -1,0 +1,35 @@
+{
+  "agents": {
+    "support-js": {
+      "type": "module",
+      "path": "./examples/js-agent/agent.mjs",
+      "trusted": true,
+      "description": "In-process JavaScript agent (native SDK adapter)"
+    },
+    "support-js-v2": {
+      "type": "module",
+      "path": "./examples/js-agent/agent-v2.mjs",
+      "trusted": true,
+      "description": "Buggy v2 — skips the eligibility check (regression demo)"
+    },
+    "support-py": {
+      "type": "subprocess",
+      "command": ["python", "examples/python-agent/agent.py"],
+      "trusted": true,
+      "description": "Python agent over the subprocess transport (Python SDK)"
+    },
+    "support-http": {
+      "type": "http",
+      "url": "http://127.0.0.1:8787/",
+      "description": "Raw-protocol HTTP agent. Start it first: python examples/http-agent/server.py 8787"
+    }
+  },
+  "datasets": {
+    "refunds": "./examples/datasets/refunds.jsonl",
+    "refunds-json": "./examples/datasets/refunds.json"
+  },
+  "runner": { "concurrency": 4, "timeoutMs": 15000, "retries": 1, "repetitions": 1 },
+  "judge": { "provider": "mock" },
+  "redactFields": ["customer_email"],
+  "outputDir": ".agencheck"
+}

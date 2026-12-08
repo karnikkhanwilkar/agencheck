@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/karnikkhanwilkar/agencheck/protocol/1.0/agent-request.schema.json",
+  "title": "AgentRequest",
+  "description": "Sent by Agencheck to an agent. Never contains the case's expected results.",
+  "type": "object",
+  "required": ["input"],
+  "properties": {
+    "protocolVersion": { "type": "string", "examples": ["1.0"] },
+    "kind": { "enum": ["execute", "describe"], "default": "execute" },
+    "input": {},
+    "sessionId": { "type": "string" },
+    "context": { "type": "object" },
+    "metadata": { "type": "object" }
+  }
+}

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agencheck"
+version = "0.1.0"
+description = "Python SDK for Agencheck — expose any Python agent to the universal agent evaluation protocol."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+dependencies = []
+keywords = ["ai", "agents", "evaluation", "evals", "llm", "testing"]
+
+[project.scripts]
+agencheck-py = "agencheck.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agencheck*"]

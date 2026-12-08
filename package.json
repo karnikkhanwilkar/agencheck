@@ -1,0 +1,14 @@
+{
+  "name": "agencheck-monorepo",
+  "private": true,
+  "description": "Agencheck — universal AI agent evaluation infrastructure. Test any agent. Measure every action. Trust the outcome.",
+  "license": "MIT",
+  "workspaces": ["packages/agencheck"],
+  "scripts": {
+    "build": "npm run build -w agencheck",
+    "test": "npm run test -w agencheck",
+    "test:python": "cd packages/sdk-python && python -m unittest discover -s tests -v",
+    "demo": "node packages/agencheck/dist/cli/index.js run --agent support-js --dataset refunds"
+  },
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.agencheck/
+__pycache__/
+*.egg-info/
+.venv/
+*.log
+.code-review-graph/
+packages/agencheck/schemas/

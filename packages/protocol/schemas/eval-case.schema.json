@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/karnikkhanwilkar/agencheck/protocol/1.0/eval-case.schema.json",
+  "title": "EvalCase",
+  "description": "One evaluation case. JSON datasets are an array of these (or {\"cases\": [...]}); JSONL datasets are one per line.",
+  "type": "object",
+  "required": ["id", "input"],
+  "properties": {
+    "id": { "type": "string" },
+    "input": {},
+    "context": { "type": "object" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "metrics": { "type": "array", "items": { "type": "string" } },
+    "metadata": { "type": "object" },
+    "expected": {
+      "type": "object",
+      "properties": {
+        "task_completed": { "type": "boolean" },
+        "status": { "enum": ["success", "error"] },
+        "output": {},
+        "output_contains": { "type": ["string", "array"] },
+        "output_not_contains": { "type": ["string", "array"] },
+        "output_matches": { "type": "string" },
+        "required_tools": { "type": "array", "items": { "type": "string" } },
+        "forbidden_tools": { "type": "array", "items": { "type": "string" } },
+        "tool_order": { "type": "array", "items": { "type": "string" } },
+        "tool_arguments": { "type": "object", "additionalProperties": { "type": "object" } },
+        "max_latency_ms": { "type": "number" },
+        "max_tokens": { "type": "number" },
+        "max_cost_usd": { "type": "number" },
+        "reference": { "type": "string" },
+        "rubric": { "type": "string" }
+      }
+    }
+  }
+}
